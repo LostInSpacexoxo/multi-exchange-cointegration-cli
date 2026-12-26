@@ -65,6 +65,7 @@ export async function planOrder(
 	pair: Pair,
 	options: Options = {},
 ): Promise<Plan> {
+	check(pair.length === 2, "Expected two markets");
 	const now = Date.now(),
 		budget = options.budget ?? 100;
 	check(

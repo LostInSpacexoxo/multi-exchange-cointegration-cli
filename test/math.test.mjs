@@ -24,6 +24,9 @@ function walks() {
 const [a, b, c] = walks();
 test("log OLS and augmented residual test distinguish independent walks", () => {
 	const fit = analyze(a, b, { lag: 2 });
+	// Independent normal-equation solution with pivot elimination.
+	assert.ok(Math.abs(fit.adf + 9.71931051390273) < 1e-9);
+	assert.ok(Math.abs(fit.halfLife - 2.976242780451721) < 1e-9);
 	assert.ok(Math.abs(fit.beta - 1.3) < 0.03);
 	assert.ok(Math.abs(fit.intercept - 0.4) < 0.08);
 	assert.ok(Math.abs(fit.halfLife - 3.106) < 1);

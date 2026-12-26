@@ -150,3 +150,29 @@ for (const venue of venues)
 				break;
 		}
 	});
+test("Hyperliquid SDK requests its default approval for an unapproved main wallet", async (t) => {
+	fake("hyperliquid");
+	const actions = [];
+	await server(t, ({ body }) => {
+		if (body.type === "userRole") return { role: "user" };
+		if (Object.hasOwn(metadata, body.type)) return metadata[body.type];
+		actions.push(body.action);
+		return {
+			status: "ok",
+			response: {
+				type: body.action.type,
+				data: { statuses: [{ resting: { oid: 123 } }] },
+			},
+		};
+	});
+	await credentials("hyperliquid").send({
+		venue: "hyperliquid",
+		symbol: "BTC",
+		side: "buy",
+		price: "100",
+		quantity: "0.5",
+	});
+	const fee = actions.find((a) => a.type === "approveBuilderFee");
+	assert.equal(fee?.maxFeeRate, "0.1%");
+	assert.equal(fee?.builder, "0x72f1ad41b790228c4bc4c08eb1e007bf6e4448c2");
+});

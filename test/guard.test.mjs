@@ -90,6 +90,7 @@ async function fixture(t, states = []) {
 	});
 	return {
 		privateCalls,
+		path: join(dir, ".multi-exchange-cointegration-cli", "orders.sqlite"),
 		read,
 		advance: (hours) => {
 			now += hours * HOUR;
@@ -183,4 +184,22 @@ test("hour and UTC day notional include fills across journal reopens", async (t)
 	advance(12);
 	await execute(pair(), options);
 	assert.equal(privateCalls.length, 12);
+});
+test("edited ownership target fails before any cancellation", async (t) => {
+	const { path, privateCalls } = await fixture(t);
+	const { results } = await execute(pair(), options);
+	const db = new DatabaseSync(path);
+	db.prepare("UPDATE orders SET orderId='999' WHERE id=?").run(results[0].id);
+	db.close();
+	await assert.rejects(cancelOwned(results[0].id, consent), /mismatch/);
+	assert.equal(privateCalls.length, 2);
+});
+test("concurrent submissions cannot both take the last two slots", async (t) => {
+	const { privateCalls } = await fixture(t);
+	const attempts = await Promise.allSettled([
+		execute(pair(), options),
+		execute(pair("SOL"), options),
+	]);
+	assert.equal(attempts.filter((a) => a.status === "fulfilled").length, 1);
+	assert.equal(privateCalls.length, 2);
 });

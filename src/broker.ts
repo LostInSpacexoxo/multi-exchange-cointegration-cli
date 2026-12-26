@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { SpotClient as Htx } from "@siebly/htx-api";
 import { RestClient as Hyper } from "@siebly/hyperliquid-api";
 import { SpotClient as Kraken } from "@siebly/kraken-api";
@@ -35,6 +35,11 @@ export function credentials(venue: Venue) {
 		.digest("hex");
 	return {
 		owner,
+		// Bind acknowledged orders to the exact market, account and journal entry.
+		proof: (id: string, symbol: string, orderId: string) =>
+			createHmac("sha256", auth.apiSecret)
+				.update(JSON.stringify([owner, id, symbol, orderId]))
+				.digest("hex"),
 		refresh: (symbol: string, id: string) => lookup(venue, symbol, id, auth),
 		send: (leg: Leg) => submit(leg, auth),
 		cancel: (symbol: string, id: string) => cancel(venue, symbol, id, auth),

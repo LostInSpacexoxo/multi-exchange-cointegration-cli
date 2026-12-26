@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { Decimal } from "decimal.js";
 import { credentials } from "./broker.js";
 import type { Pair, Venue } from "./markets.js";
@@ -34,7 +34,7 @@ function journal(live: boolean) {
  CREATE TABLE IF NOT EXISTS orders(
  id TEXT PRIMARY KEY, signal TEXT NOT NULL, owner TEXT NOT NULL, venue TEXT NOT NULL,
  symbol TEXT NOT NULL, leg TEXT NOT NULL, value TEXT NOT NULL, time INTEGER NOT NULL,
- status TEXT NOT NULL, orderId TEXT, filled TEXT, imbalance TEXT
+ status TEXT NOT NULL, orderId TEXT, proof TEXT, filled TEXT, imbalance TEXT
  ) STRICT;`);
 	return db;
 }
@@ -160,9 +160,10 @@ async function dispatch(plan: Plan, live: boolean) {
 				}
 			}
 			halt = !["open", "filled"].includes(status);
+			const proof = orderId ? clients[i].proof(id, leg.symbol, orderId) : null;
 			db.prepare(
-				"UPDATE orders SET status=?,orderId=?,filled=? WHERE id=?",
-			).run(status, orderId, filled, id);
+				"UPDATE orders SET status=?,orderId=?,filled=?,proof=? WHERE id=?",
+			).run(status, orderId, filled, proof, id);
 			results.push({ id, status, orderId, filled });
 		}
 		const imbalance = results.every((r) => r.status === "filled")
@@ -180,6 +181,19 @@ async function dispatch(plan: Plan, live: boolean) {
 	}
 }
 
+function owned(row: Record<string, SQLOutputValue>) {
+	const venue = row.venue as Venue,
+		symbol = String(row.symbol),
+		orderId = String(row.orderId);
+	const client = credentials(venue);
+	check(
+		row.owner === client.owner &&
+			row.proof === client.proof(String(row.id), symbol, orderId),
+		"Credential or order mismatch",
+	);
+	return { client, venue, symbol, orderId };
+}
+
 export async function cancelOwned(id: string, options: Consent = {}) {
 	const live = authorize(options);
 	const db = journal(live);
@@ -191,17 +205,10 @@ export async function cancelOwned(id: string, options: Consent = {}) {
 				)
 				.get(id);
 			check(row?.orderId && row.imbalance, "No cancellable owned order");
-			const venue = row.venue as Venue,
-				client = credentials(venue);
-			check(row.owner === client.owner, "Credential mismatch");
+			const target = owned(row);
 			if (live)
 				db.prepare("UPDATE orders SET status='cancelling' WHERE id=?").run(id);
-			return {
-				client,
-				orderId: String(row.orderId),
-				symbol: String(row.symbol),
-				venue,
-			};
+			return target;
 		});
 		const target = { id, orderId, venue, symbol };
 		if (!live) return { ...target, dryRun: true };
@@ -224,14 +231,11 @@ export async function statusOwned(id: string, options: Consent = {}) {
 	try {
 		const row = db.prepare("SELECT * FROM orders WHERE id=?").get(id);
 		check(row?.orderId && row.imbalance, "No acknowledged owned order");
-		const client = credentials(row.venue as Venue);
-		check(client.owner === row.owner, "Credential mismatch");
+		const { client, symbol, orderId } = owned(row);
 		if (live) {
-			const state = await client
-				.refresh(String(row.symbol), String(row.orderId))
-				.catch(() => {
-					throw new Error("Status unavailable, reservation retained");
-				});
+			const state = await client.refresh(symbol, orderId).catch(() => {
+				throw new Error("Status unavailable, reservation retained");
+			});
 			const { quantity } = JSON.parse(String(row.leg));
 			const amount = new D(state.filled);
 			check(

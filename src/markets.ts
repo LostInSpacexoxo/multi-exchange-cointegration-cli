@@ -202,7 +202,12 @@ async function read(
 		}
 	}
 }
-export async function fetchMarket(m: Market, limit = 168, now = Date.now()) {
+export async function fetchMarket(
+	{ venue, asset }: Market,
+	limit = 168,
+	now = Date.now(),
+) {
+	const m = { venue, asset };
 	check(
 		Number.isInteger(limit) && limit >= 60 && limit <= 299,
 		"Limit must be 60–299",
@@ -224,7 +229,12 @@ export async function scan(
 	pairs: Pair[],
 	options: Settings & { limit?: number } = {},
 ) {
-	check(pairs.length > 0 && pairs.length <= 45, "Choose 1–45 pairs");
+	check(
+		pairs.length > 0 &&
+			pairs.length <= 45 &&
+			pairs.every((pair) => pair.length === 2),
+		"Choose 1–45 pairs",
+	);
 	const now = options.now ?? Date.now();
 	const markets = new Map(
 		pairs.flat().map((m) => [`${m.venue}:${m.asset}`, m]),
