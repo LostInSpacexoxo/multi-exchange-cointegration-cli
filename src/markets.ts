@@ -43,20 +43,20 @@ export function symbolOf({ venue, asset }: Market) {
 	);
 	switch (venue) {
 		case "kraken":
-			return (asset === "BTC" ? "XBT" : asset) + "USD";
+			return `${asset === "BTC" ? "XBT" : asset}USD`;
 		case "coinbase":
-			return asset + "-USD";
+			return `${asset}-USD`;
 		case "hyperliquid":
 			return asset;
 		case "gateio":
-			return asset + "_USDT";
+			return `${asset}_USDT`;
 		case "kucoin":
 		case "okx":
-			return asset + "-USDT";
+			return `${asset}-USDT`;
 		case "htx":
-			return asset.toLowerCase() + "usdt";
+			return `${asset.toLowerCase()}usdt`;
 		default:
-			return asset + "USDT";
+			return `${asset}USDT`;
 	}
 }
 function number(v: unknown) {
@@ -227,7 +227,7 @@ export async function scan(
 	check(pairs.length > 0 && pairs.length <= 45, "Choose 1–45 pairs");
 	const now = options.now ?? Date.now();
 	const markets = new Map(
-		pairs.flat().map((m) => [m.venue + ":" + m.asset, m]),
+		pairs.flat().map((m) => [`${m.venue}:${m.asset}`, m]),
 	);
 	const cache = new Map<string, Awaited<ReturnType<typeof fetchMarket>>>();
 	const queue = markets.entries();
@@ -245,14 +245,14 @@ export async function scan(
 	const results = [],
 		errors = [];
 	for (const pair of pairs) {
-		const [a, b] = pair.map((m) => m.venue + ":" + m.asset);
-		const label = a + "," + b;
+		const [a, b] = pair.map((m) => `${m.venue}:${m.asset}`);
+		const label = `${a},${b}`;
 		try {
 			const x = cache.get(a),
 				y = cache.get(b);
 			check(
 				x && y,
-				"Unavailable: " + [a, b].filter((k) => !cache.has(k)).join(","),
+				`Unavailable: ${[a, b].filter((k) => !cache.has(k)).join(",")}`,
 			);
 			results.push({
 				pair: label,
