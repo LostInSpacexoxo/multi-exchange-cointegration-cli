@@ -7,9 +7,10 @@ function walks() {
 		x = 3,
 		y = 4,
 		u = 0;
-	const noise = () =>
-		((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32 - 0.5) *
-		0.05;
+	const noise = () => {
+		seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+		return (seed / 2 ** 32 - 0.5) * 0.05;
+	};
 	const rows = Array.from({ length: 1000 }, (_, i) => {
 		x += noise();
 		y += noise();
