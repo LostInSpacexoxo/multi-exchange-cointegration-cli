@@ -24,7 +24,7 @@ export function credentials(venue: Venue) {
 	const hyper = venue === "hyperliquid";
 	const auth = {
 		apiKey: hyper ? "" : env(venue, "API_KEY"),
-		apiSecret: env(venue, hyper ? "PRIVATE_KEY" : "API_SECRET"),
+		apiSecret: hyper ? env(venue, "PRIVATE_KEY") : env(venue, "API_SECRET"),
 		apiPass: ["okx", "kucoin", "bitget"].includes(venue)
 			? env(venue, "PASSPHRASE")
 			: "",
