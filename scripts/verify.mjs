@@ -9,6 +9,7 @@ const name = "multi-exchange-cointegration-cli";
 const run = (bin, args, cwd = dir) =>
 	execFileSync(bin, args, {
 		cwd,
+		env: { ...process.env, npm_config_cache: join(dir, "cache") },
 		encoding: "utf8",
 		stdio: ["ignore", "pipe", "inherit"],
 	});
