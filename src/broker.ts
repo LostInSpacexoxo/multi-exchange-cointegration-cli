@@ -16,8 +16,8 @@ import type { Leg } from "./plan.js";
 
 function env(venue: Venue, key: string) {
 	const name = `${venue.toUpperCase()}_${key}`;
-	const value = process.env[name];
-	check(value?.trim(), `Missing ${name}`);
+	const value = process.env[name] ?? "";
+	check(value.trim(), `Missing ${name}`);
 	return value;
 }
 export function credentials(venue: Venue) {
@@ -35,6 +35,7 @@ export function credentials(venue: Venue) {
 		.digest("hex");
 	return {
 		owner,
+		refresh: (symbol: string, id: string) => lookup(venue, symbol, id, auth),
 		send: (leg: Leg) => submit(leg, auth),
 		cancel: (symbol: string, id: string) => cancel(venue, symbol, id, auth),
 	};
@@ -277,6 +278,128 @@ async function cancel(
 				{ symbol, orderId: id },
 			);
 			return r.code === "00000" && r.data.orderId === id;
+		}
+	}
+}
+
+async function lookup(
+	venue: Venue,
+	symbol: string,
+	id: string,
+	{ apiKey, apiSecret, apiPass }: Auth,
+) {
+	const auth = { apiKey, apiSecret };
+	function snapshot(orderId: unknown, quantity: unknown, closed: boolean) {
+		check(String(orderId) === id && quantity != null, "Order mismatch");
+		return { filled: new Decimal(String(quantity)).toFixed(), closed };
+	}
+	switch (venue) {
+		case "gateio": {
+			const r = await new Gate(auth, network).getSpotOrder({
+				order_id: id,
+				currency_pair: symbol,
+			});
+			return snapshot(
+				r.id,
+				r.filled_amount,
+				r.status === "closed" || r.status === "cancelled",
+			);
+		}
+		case "kucoin": {
+			const { data: r } = await new Kucoin(
+				{ ...auth, apiPassphrase: apiPass },
+				network,
+			).getHFOrderDetailsByOrderId({ orderId: id, symbol });
+			return snapshot(r.id, r.dealSize, r.active === false);
+		}
+		case "coinbase": {
+			const { order: r } = await new Coinbase(auth, network).getOrder({
+				order_id: id,
+			});
+			return snapshot(
+				r.order_id,
+				r.filled_size,
+				["FILLED", "CANCELLED", "EXPIRED", "FAILED"].includes(r.status),
+			);
+		}
+		case "hyperliquid": {
+			const r = await new Hyper(
+				{ privateKey: apiSecret },
+				network,
+			).getOrderStatus({ oid: id });
+			check(r.status === "order", "Unknown order");
+			const o = r.order.order;
+			return snapshot(
+				o.oid,
+				new Decimal(o.origSz).minus(o.sz),
+				["filled", "canceled"].includes(r.order.status),
+			);
+		}
+		case "kraken": {
+			const r = (await new Kraken(auth, network).getOrders({ txid: id }))
+				.result[id];
+			return snapshot(
+				id,
+				r.vol_exec,
+				["closed", "canceled", "expired"].includes(r.status),
+			);
+		}
+		case "htx": {
+			const r = (await new Htx(auth, network).getOrder({ orderId: id })).data;
+			return snapshot(
+				r.id,
+				r["field-amount"],
+				["filled", "partial-canceled", "canceled"].includes(r.state),
+			);
+		}
+		case "binance": {
+			const r = await new Binance(
+				{ api_key: apiKey, api_secret: apiSecret },
+				network,
+			).getOrder({ symbol, orderId: id });
+			return snapshot(
+				r.orderId,
+				r.executedQty,
+				["FILLED", "EXPIRED", "CANCELED", "REJECTED"].includes(r.status),
+			);
+		}
+		case "bybit": {
+			const r = (
+				await new Bybit(
+					{ key: apiKey, secret: apiSecret },
+					network,
+				).getHistoricOrders({ category: "spot", symbol, orderId: id })
+			).result.list[0];
+			return snapshot(
+				r.orderId,
+				r.cumExecQty,
+				["Filled", "Cancelled", "PartiallyFilledCanceled", "Rejected"].includes(
+					r.orderStatus,
+				),
+			);
+		}
+		case "okx": {
+			const [r] = await new Okx({ ...auth, apiPass }, network).getOrderDetails({
+				instId: symbol,
+				ordId: id,
+			});
+			return snapshot(
+				r.ordId,
+				r.accFillSz,
+				["filled", "canceled"].includes(r.state),
+			);
+		}
+		case "bitget": {
+			const [r] = (
+				await new Bitget({ ...auth, apiPass }, network).getSpotOrder({
+					orderId: id,
+				})
+			).data;
+			return snapshot(
+				r.orderId,
+				r.baseVolume,
+				["filled", "cancelled"].includes(r.status),
+			);
 		}
 	}
 }

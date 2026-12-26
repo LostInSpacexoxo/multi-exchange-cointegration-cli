@@ -19,6 +19,7 @@ export async function server(t, respond) {
 		const url = new URL(req.url, "http://localhost");
 		const reply = respond({
 			body,
+			method: req.method,
 			headers: req.headers,
 			path: url.pathname,
 			query: Object.fromEntries(url.searchParams),

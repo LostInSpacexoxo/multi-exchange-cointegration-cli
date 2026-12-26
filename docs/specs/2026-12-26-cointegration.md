@@ -11,3 +11,6 @@ Reject bad samples and unsafe orders. Isolate venue failures. Report statistical
 
 ## Test plan
 Use deterministic synthetic series, loopback HTTP fixtures for all SDKs including signed requests, safety and CLI tests, strict compilation, lint and isolated tarball verification. Check the live test gate and provide a separate opt-in public smoke test.
+
+## Execution detail
+Trade spot inventory except for Hyperliquid native perpetuals. Use an additional `status-owned` command to refresh known orders through SDKs because several cancellation responses only acknowledge the request. Count unconfirmed cancellations against the open cap. Never resubmit the same pair on the same candle. Test partial and asynchronous responses with local fixtures.
